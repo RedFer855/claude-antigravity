@@ -32,7 +32,9 @@ Si el usuario forzó la delegación ("usa anty", `/agy:delegar`), no discutas si
 | Tarea grande y delicada en seguridad o con varias piezas difíciles | `gemini-pro-orchestrator-neon` (Orchestrator con Neon) |
 | Muy difícil | `claude-opus-5-5-medium` (dentro de agy; `high` solo si `medium` falló) |
 
-Argon (`gemini-4-argon-*` y `gemini-pro-orchestrator-argon`) sale pronto del mercado: no lo recomiendes ni lo uses aunque aparezca en `agy models`.
+Argon (`gemini-4-argon-*` y `gemini-pro-orchestrator-argon`) ya no está en `agy models` (revisado 2026-12-17): no lo uses.
+
+Orchestrator no trae nivel en el nombre (`gemini-pro-orchestrator-neon`, sin `-high`), así que desde la línea de comandos no se puede elegir `high`; el nivel que usa en ese caso no está verificado. La app de Antigravity también ofrece Orchestrator con Claude Opus 5.5, pero `agy models` no lo lista (2026-12-17): el plugin no puede usarlo hasta que aparezca ahí.
 
 Hydrogen (`gemini-4-hydrogen`, 2026-11-12) reemplaza a `gemini-3.8-flash` como modelo por defecto. `high` es el nivel por defecto de Google y el que mide sus benchmarks; a mayor nivel gasta más tokens (model card), así que `xhigh` no va por defecto. Hydrogen es el modelo ejecutor: el razonamiento largo y profundo es de Carbon. Orchestrator reparte una tarea grande entre varios agentes con el modelo que lleva en el nombre (Carbon por defecto, o Neon); gasta más cuota que un modelo solo, así que úsalo solo cuando la tarea de verdad se parte en piezas. Con los KPIs del plugin (`cuota` y registro de delegaciones) mide cuánto cuesta cada nivel antes de cambiar el valor por defecto.
 
