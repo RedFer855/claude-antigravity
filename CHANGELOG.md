@@ -10,6 +10,9 @@ Para publicar: `npm run release -- minor` (o `patch`, `major`, `x.y.z`). Lo que 
 
 ## [Unreleased]
 
+### Changed
+- Skill `delegacion`: Argon ya no está en `agy models`; Orchestrator no admite nivel desde la línea de comandos y Orchestrator con Opus 5.5 solo existe en la app, no en `agy models` (revisado 2026-12-17).
+
 ## [0.4.0] - 2026-11-27
 
 ### Added
