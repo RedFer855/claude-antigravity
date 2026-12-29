@@ -10,8 +10,26 @@ Para publicar: `npm run release -- minor` (o `patch`, `major`, `x.y.z`). Lo que 
 
 ## [Unreleased]
 
+### Added
+- `--effort <nivel>` en `agy-run.mjs` y `/agy:delegar`. Se comprueba con `agy -p /effort` antes de delegar (sin gastar tokens). Si el modelo no deja elegir nivel, como Orchestrator desde la línea de comandos, se delega igual y el campo `esfuerzo` lo dice. El registro de KPIs suma el campo `esfuerzo` (no cambia ninguno existente).
+- `--carpeta <dir>` (repetible): deja que agy use carpetas fuera de `--cwd`. Sus `.env` y `settings.local.json` quedan bajo la misma guarda.
+- `lecturas_denegadas` en el JSON: las rutas que agy no pudo leer. Antes solo se sabía que se rechazó `read_file`.
+- `escritos_fuera` en el JSON: lo que agy escribió fuera del proyecto, que no sale en el diff ni lo revierte `deshacer`.
+- Helium (`gemini-helium-*`) en la tabla de modelos.
+- Plantilla de brief para auditorías y mediciones, y regla de revisión: cada cifra sale de un programa ejecutado y Claude comprueba al menos tres por su cuenta.
+- Configuración de CodeRabbit (`.coderabbit.yaml`) para revisar los PR.
+
 ### Changed
-- Skill `delegacion`: Argon ya no está en `agy models`; Orchestrator no admite nivel desde la línea de comandos y Orchestrator con Opus 5.5 solo existe en la app, no en `agy models` (revisado 2026-12-17).
+- Modelo por defecto para tareas sencillas: `gemini-helium-medium`. Hydrogen queda para la implementación normal, Orchestrator con Neon para las tareas grandes y Neon para auditar.
+- La skill `delegacion` ya no pregunta el modelo si el usuario lo eligió antes (petición, sesión, memoria o instrucciones del proyecto).
+- Permisos comprobados con agy 1.6.5: con Turbo o el modo auto corre comandos no listados; en los demás modos la coincidencia sigue siendo exacta.
+
+### Removed
+- Menciones de modelos que ya no están en `agy models` (Argon y Gemini 3.8 Flash) en las skills, el runtime y las pruebas.
+
+### Fixed
+- La skill decía que `--mode auto` no estaba disponible y `permisos/base.json` que los comandos coinciden por prefijo; ninguna de las dos es cierta.
+- La sección de lecciones de `gemini-prompting` estaba vacía; ahora trae las primeras y apunta a `agy-aprender`.
 
 ## [0.4.0] - 2026-11-27
 

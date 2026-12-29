@@ -1,5 +1,5 @@
 {
-  "_nota": "Reglas globales seguras para agy. Sintaxis action(target); command hace match por prefijo de palabras. deny gana sobre allow.",
+  "_nota": "Reglas globales seguras para agy. Sintaxis action(target); command exige coincidencia exacta (sin prefijos ni comodines). deny gana sobre allow.",
   "allow": [
     "command(dir)",
     "command(type)",
