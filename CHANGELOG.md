@@ -10,6 +10,8 @@ Para publicar: `npm run release -- minor` (o `patch`, `major`, `x.y.z`). Lo que 
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-29
+
 ### Added
 - `--effort <nivel>` en `agy-run.mjs` y `/agy:delegar`. Se comprueba con `agy -p /effort` antes de delegar (sin gastar tokens). Si el modelo no deja elegir nivel, como Orchestrator desde la línea de comandos, se delega igual y el campo `esfuerzo` lo dice. El registro de KPIs suma el campo `esfuerzo` (no cambia ninguno existente).
 - `--carpeta <dir>` (repetible): deja que agy use carpetas fuera de `--cwd`. Sus `.env` y `settings.local.json` quedan bajo la misma guarda.
