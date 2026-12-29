@@ -14,6 +14,7 @@ export function buildRecord(verdict, meta) {
     proyecto: meta.cwd,
     tipo: meta.tipo ?? null,
     modelo: meta.model ?? verdict.modelo ?? null,
+    esfuerzo: meta.esfuerzo ?? null,            // nivel aplicado con --effort; null si no se pidió o el modelo no lo admite
     modo: meta.preguntas ? "preguntas" : meta.goal ? "goal" : "normal",
     recomendado: meta.recomendado ?? null,      // lo que propuso Claude
     cambiado_por_usuario: meta.recomendado ? meta.recomendado !== meta.model : null,

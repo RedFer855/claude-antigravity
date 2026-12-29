@@ -47,6 +47,7 @@ Solo delega cuando de verdad ahorra turnos, y nunca a ciegas: cada delegación l
 - **Deshacer seguro con un comando.** `deshacer --id <id>` revierte solo los archivos que `agy` escribió con sus herramientas de archivo. Lo que tú o Claude editaron en paralelo se informa aparte (`cambios.otros`) y no se toca, y un archivo editado después de la corrida no se pisa salvo que pases `--forzar`.
 - **Cerca de secretos.** El contenido de `.env*` (menos plantillas tipo `.env.example`) y de `settings.local.json` se guarda antes y se repone al terminar si el agente lo cambió, borró o creó. Se te informa qué rutas se revirtieron, y antes se guarda una copia de lo que la cerca reemplaza, así que una edición tuya hecha durante la corrida no se pierde.
 - **Control de permisos.** Lista base conservadora (comandos de solo lectura y `git status/diff/log` permitidos; `rm -r`, `Remove-Item`, `git push`, `git reset --hard`, `git clean`… denegados) más reglas por proyecto con `/agy:permisos`. Las reglas de comando son de coincidencia exacta; lo que no coincide se rechaza en modo headless en vez de quedarse colgado. `--comando "npm test"` permite un comando solo durante una delegación y siempre lo quita al terminar, aunque falle o se corte.
+- **Carpetas fuera del proyecto.** `--carpeta <dir>` (repetible) deja que `agy` use una carpeta fuera de `--cwd`; sin ella, y sin el modo Turbo de Antigravity, esas lecturas se rechazan. Una lectura rechazada dice la ruta exacta (`lecturas_denegadas`), y lo que se escriba fuera del proyecto sale en `escritos_fuera`.
 - **Verificación integrada.** `--verificar "npm test"` corre tu comando al terminar `agy` y devuelve el final de la salida. Si falla, el estado es `verificacion_fallida`, listo para una corrección.
 - **Modo preguntas.** `--preguntas` hace que `agy` lea el brief y responda con hasta 5 preguntas bloqueantes (o `READY`) **sin modificar nada**, para no rehacer tareas grandes o documentos por un malentendido.
 - **Modo `/goal`** para tareas largas y autónomas, y `--conversation <id>` para continuar una sesión mandando solo el delta.
@@ -83,7 +84,7 @@ Tu registro de KPIs, los permisos por proyecto y los briefs guardados se escribe
 
 | Comando | Qué hace |
 | :-- | :-- |
-| `/agy:delegar <tarea>` | Fuerza una delegación. Claude escribe el brief, `agy` ejecuta, Claude revisa. Opciones: `--model <slug>`, `--goal`, `--preguntas`, `--continuar <id>` |
+| `/agy:delegar <tarea>` | Fuerza una delegación. Claude escribe el brief, `agy` ejecuta, Claude revisa. Opciones: `--model <slug>`, `--effort <nivel>`, `--goal`, `--preguntas`, `--continuar <id>` |
 | `/agy:cuota` | Cuota restante por grupo de modelos (ventanas de 5 h y semanal) y cuándo se reinicia |
 | `/agy:permisos` | Ver, agregar o quitar lo que `agy` puede escribir y correr en el proyecto actual. Siempre te pregunta antes de agregar una regla |
 
@@ -93,7 +94,7 @@ También puedes llamar al runtime directamente:
 
 ```bash
 node agy-bridge/scripts/agy-run.mjs --cwd /ruta/al/proyecto \
-  --model gemini-4-hydrogen-high \
+  --model gemini-helium-medium \
   --verificar "npm test" --tipo feature <<'BRIEF'
 Add input validation to src/api/users.ts. Done when `npm test` passes.
 Only modify files under src/api/.
@@ -111,7 +112,9 @@ node agy-bridge/scripts/agy-run.mjs deshacer --id d1234 --cwd .  # revertir una 
 
 ### ¿Qué modelo?
 
-Por defecto `gemini-4-hydrogen-high`; `medium` para trabajo mecánico de un archivo, `xhigh` antes de cambiar de modelo, `gemini-4-neon-high` para revisiones de seguridad, `gemini-4-carbon-high` para razonamiento largo y profundo, Orchestrator (`gemini-pro-orchestrator` con Carbon, `gemini-pro-orchestrator-neon` con Neon) para tareas grandes que se parten en piezas independientes, y modelos de Claude *dentro de* `agy` (a cuenta de tu cuota de Google, aparte de la de Claude) para tareas difíciles pero bien especificadas. La tabla completa está en [`skills/delegacion/SKILL.md`](agy-bridge/skills/delegacion/SKILL.md).
+Para tareas sencillas, por defecto `gemini-helium-medium`. Usa `gemini-4-hydrogen-high` para trabajo normal de varios archivos bien especificado, Orchestrator (`gemini-pro-orchestrator-neon`, o `gemini-pro-orchestrator` con Carbon) para tareas grandes que se parten en piezas, `gemini-4-neon-high` para auditorías y seguridad, `gemini-4-carbon-high` para razonamiento largo y profundo, y modelos de Claude *dentro de* `agy` (a cuenta de tu cuota de Google, aparte de la de Claude) para tareas difíciles pero bien especificadas. Si ya elegiste un modelo, la skill lo usa sin preguntar. La tabla completa está en [`skills/delegacion/SKILL.md`](agy-bridge/skills/delegacion/SKILL.md).
+
+El nivel se elige con `--effort low|medium|high|xhigh` y el runtime lo comprueba antes con `agy`. La app de Antigravity deja poner nivel al Orchestrator, pero la línea de comandos de `agy` todavía no (comprobado en la 1.6.5, 2026-12-29): la delegación corre igual y el campo `esfuerzo` avisa que el nivel no se aplicó.
 
 ## Estructura
 

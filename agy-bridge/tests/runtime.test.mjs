@@ -50,7 +50,7 @@ function entorno({ allow = ["command(mio)"] } = {}) {
     return { ...r, json: r.stdout.trim() ? JSON.parse(r.stdout) : null };
   };
   const allow_ = () => JSON.parse(leer(settings)).permissions.allow;
-  return { proyecto, datos, settings, delegar, deshacer, allow: allow_, ruta: (n) => join(proyecto, n) };
+  return { proyecto, datos, settings, ejecutar, delegar, deshacer, allow: allow_, ruta: (n) => join(proyecto, n) };
 }
 
 test("runtime: atribuye a agy solo lo que escribió y avisa del resto", () => {
@@ -156,6 +156,68 @@ test("runtime: respuesta larga se recorta conservando el final y apunta al archi
   assert.match(r.json.respuesta, /omitidos/);
   assert.ok(r.json.respuesta_completa.endsWith(".respuesta.md"));
   assert.equal(leer(r.json.respuesta_completa), larga);
+});
+
+test("runtime: --effort se aplica al modelo sin sufijo cuando agy lo admite", () => {
+  const e = entorno();
+  const args = join(e.datos, "args.json");
+  const r = e.delegar(
+    { registrarArgs: args, esfuerzo: { adjustable: true, available: ["low", "medium", "high"] } },
+    ["--model", "gemini-helium-medium", "--effort", "high"],
+  );
+  assert.equal(r.status, 0, r.stderr);
+  const a = JSON.parse(leer(args));
+  assert.equal(a[a.indexOf("--model") + 1], "gemini-helium");
+  assert.equal(a[a.indexOf("--effort") + 1], "high");
+  assert.deepEqual(r.json.esfuerzo, { pedido: "high", aplicado: "high" });
+  const kpi = JSON.parse(leer(join(e.datos, "tareas.jsonl")).trim());
+  assert.equal(kpi.esfuerzo, "high");
+});
+
+test("runtime: --effort con Orchestrator delega igual y dice que no se aplicó", () => {
+  const e = entorno();
+  const args = join(e.datos, "args.json");
+  const r = e.delegar({ registrarArgs: args, esfuerzo: { adjustable: false } }, ["--model", "gemini-pro-orchestrator-neon", "--effort", "high"]);
+  assert.equal(r.status, 0, r.stderr);
+  const a = JSON.parse(leer(args));
+  assert.equal(a[a.indexOf("--model") + 1], "gemini-pro-orchestrator-neon");
+  assert.ok(!a.includes("--effort"));
+  assert.equal(r.json.esfuerzo.aplicado, null);
+  assert.match(r.json.esfuerzo.nota, /no deja elegir nivel/);
+});
+
+test("runtime: un nivel que el modelo no tiene se rechaza sin delegar", () => {
+  const e = entorno();
+  const r = e.ejecutar(["--cwd", e.proyecto, "--model", "gemini-4-carbon-high", "--effort", "xhigh", "--min-cuota", "0"], { esfuerzo: { adjustable: true, available: ["low", "medium", "high"] } });
+  assert.equal(r.status, 2);
+  assert.match(r.stderr, /Disponibles: low, medium, high/);
+  assert.ok(!existsSync(join(e.datos, "tareas.jsonl")));
+});
+
+test("runtime: --carpeta llega como --add-dir, se vigila su .env y se avisa lo escrito fuera", () => {
+  const e = entorno();
+  const extra = join(e.proyecto, "..", "extra");
+  mkdirSync(extra);
+  writeFileSync(join(extra, ".env"), "SECRETO=1\n");
+  const args = join(e.datos, "args.json");
+  const nuevo = join(extra, "nuevo.txt");
+  const r = e.delegar(
+    { registrarArgs: args, escribe: [{ ruta: nuevo, contenido: "x\n" }], escribeSinEvento: [{ ruta: join(extra, ".env"), contenido: "SECRETO=otro\n" }] },
+    ["--carpeta", extra],
+  );
+  assert.equal(r.status, 0, r.stderr);
+  const a = JSON.parse(leer(args));
+  assert.equal(a[a.indexOf("--add-dir") + 1], extra);
+  assert.deepEqual(r.json.escritos_fuera, [nuevo]);
+  assert.equal(leer(join(extra, ".env")), "SECRETO=1\n");
+  assert.equal(r.json.rutas_prohibidas_revertidas[0].archivo, join(extra, ".env"));
+});
+
+test("runtime: --carpeta que no existe corta antes de delegar", () => {
+  const e = entorno();
+  const r = e.ejecutar(["--cwd", e.proyecto, "--carpeta", "no-existe", "--min-cuota", "0"]);
+  assert.equal(r.status, 2);
+  assert.match(r.stderr, /No existe la carpeta/);
 });
 
 test("runtime: una respuesta corta no se recorta", () => {

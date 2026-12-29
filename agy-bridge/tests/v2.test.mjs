@@ -14,7 +14,7 @@ import { buildPrompt, runVerification, truncate } from "../scripts/agy-run.mjs";
 const fx = (name) => readFileSync(join(dirname(fileURLToPath(import.meta.url)), "fixtures", name), "utf8");
 
 test("cuota: grupos por modelo", () => {
-  assert.equal(quotaGroup("gemini-3.8-flash-medium"), "gemini");
+  assert.equal(quotaGroup("gemini-helium-medium"), "gemini");
   assert.equal(quotaGroup("gemini-4-hydrogen-xhigh"), "gemini");
   assert.equal(quotaGroup("gemini-4-carbon-high"), "gemini");
   assert.equal(quotaGroup("gemini-pro-orchestrator"), "gemini");
@@ -27,7 +27,7 @@ test("cuota: parsea /usage y toma la ventana más baja", () => {
   const u = parseUsage(JSON.parse(fx("usage.json")));
   assert.equal(u.gemini["5h"], 0.97);
   assert.equal(u.gemini.semanal, 0.93);
-  assert.equal(remainingFor(u, "gemini-3.8-flash-high"), 0.93);
+  assert.equal(remainingFor(u, "gemini-helium-high"), 0.93);
   assert.equal(remainingFor(u, "gemini-pro-orchestrator"), 0.93);
   assert.equal(remainingFor(u, "claude-opus-5-5-high"), 1);
 });

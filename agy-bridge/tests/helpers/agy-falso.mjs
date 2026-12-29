@@ -4,6 +4,8 @@
 //   escribe:          [{ ruta, contenido }]  escribe el archivo y emite el evento de la herramienta write_file
 //   escribeSinEvento: [{ ruta, contenido }]  escribe el archivo sin evento (como un comando de agy o un cambio ajeno)
 //   registrarSettings: ruta                  copia ahí el settings.json de agy tal como está durante la corrida
+//   registrarArgs:    ruta                  guarda ahí los argumentos de la corrida (JSON)
+//   esfuerzo:         lo que contesta `/effort` ({ adjustable, available })
 //   respuesta:        texto de la respuesta final
 //   status:           "SUCCESS" (por defecto) o "ERROR"
 import { copyFileSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
@@ -20,12 +22,19 @@ if (process.argv.includes("/usage")) {
   process.exit(0);
 }
 
+if (process.argv.includes("/effort")) {
+  emitir({ conversation_id: "", status: "SUCCESS", response: "", command: { name: "effort", data: plan.esfuerzo ?? { adjustable: false } } });
+  process.exit(0);
+}
+
 const escribir = (ruta, contenido) => {
   mkdirSync(dirname(ruta), { recursive: true });
   writeFileSync(ruta, contenido, "utf8");
 };
 
 emitir({ event: "init", conversation_id: cid, init: { model: "falso" } });
+
+if (plan.registrarArgs) escribir(plan.registrarArgs, JSON.stringify(process.argv.slice(2)));
 
 if (plan.registrarSettings) {
   const settings = join(homedir(), ".gemini", "antigravity-cli", "settings.json");

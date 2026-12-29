@@ -13,7 +13,8 @@ El objetivo es que **Claude escriba poco y agy haga el trabajo pesado**: leer, b
 - **Rutas, no contenido.** Da rutas absolutas y qué buscar en cada archivo; no pegues código ni texto que agy puede leer solo.
 - **Contexto largo → engram o archivo, una vez.** Si el plan o las decisiones ya están en engram (`topic_key`) o en un archivo del repo, apunta ahí en vez de repetirlo. Si no están y se usarán en más de una delegación, guárdalos primero (`mem_save` con `topic_key`, o un archivo) y referencia la clave.
 - **Instrucciones exactas** (pasos, criterio de terminado) van en el brief o en un archivo del repo; engram es para decisiones, convenciones y lecciones.
-- **Lee con herramientas de archivo, no con la terminal**: dilo explícito; si no, agy usa `type`/`cat` y le rechazan el permiso.
+- **Lee con herramientas de archivo, no con la terminal**: dilo explícito; si no, agy usa `type`/`cat` y le pueden rechazar el permiso.
+- **Rutas fuera del proyecto**: cada carpeta ajena a `--cwd` que nombre el brief va también como `--carpeta "<dir>"` al runtime, y en el brief como solo lectura.
 - **Comandos permitidos**: nómbralos exactos. La verificación final la corre el runtime (`--verificar`), así que agy no necesita repetirla salvo para iterar.
 - **Criterio de terminado verificable** y **límites** (qué no tocar).
 - **Respuesta corta y fija**: Claude revisa el diff y la verificación que trae el runtime, no la narración.
@@ -27,6 +28,7 @@ El objetivo es que **Claude escriba poco y agy haga el trabajo pesado**: leer, b
 <context>
 - Project root: <absolute path>
 - Read: <absolute paths + what matters in each>
+- Read-only folders outside the project (never write there): <paths, or omit>
 - Engram: read topic_key <key> with mem_search / mem_get_observation (if applicable)
 - Decisions already made (do not revisit): ...
 </context>
@@ -54,6 +56,29 @@ PENDIENTE: what you could not do, or "nada"
 ```
 
 Omite `<steps>` si es de un paso. Si el brief pasa de ~80 líneas, la tarea es muy grande: divídela o pásala a un archivo de plan.
+
+## Plantilla (auditorías y mediciones)
+
+Usa la plantilla de código con estos cambios. agy tiende a completar con cifras verosímiles lo que no midió.
+
+```
+<rules>
+- Every number must come from a program you actually ran in this task. Save the raw output to <project>/<path>.json and cite the file and key for each number.
+- Never estimate, extrapolate or round from a sample unless asked; if you sampled, say so and give the sample size.
+- If you could not measure something, write NO MEDIDO. Do not fill the gap.
+- Try to disprove your own main finding before reporting it, and say how you tried.
+</rules>
+
+<response>
+Reply in Spanish, only:
+HALLAZGOS: each one with its evidence (file:line or JSON key)
+CIFRAS: number | program that produced it | file and key
+NO MEDIDO: ...
+PENDIENTE: ...
+</response>
+```
+
+Claude comprueba al menos tres cifras por su cuenta antes de aprobar (paso 6 de `delegacion`).
 
 ## Plantilla (documentos Word / PDF)
 
@@ -102,6 +127,8 @@ Para documentos usa casi siempre el modo preguntas primero (`--preguntas`): púb
 - Varias tareas chicas en llamadas separadas → cada llamada cuesta 2.000–24.000 tokens fijos de agy; agrúpalas.
 
 ## Lecciones
-Una línea por lección, con fecha. Se agregan a mano o con aprobación del usuario.
+Una línea por lección, con fecha: solo reglas que sirven para cualquier brief. Los errores de proceso de agy se registran con la skill `agy-aprender`, si está instalada; esas lecciones van al `GEMINI.md` que agy lee al empezar.
 
-- (vacío)
+- 2026-12-29 · Una ruta fuera de `--cwd` se rechaza si agy no está en Turbo: pásala con `--carpeta`.
+- 2026-12-29 · En una auditoría, exige el programa y el archivo de donde sale cada cifra; sin eso agy extrapola.
+- 2026-12-29 · Los metadatos de una fuente (DOI, URL, licencia, versión) van en el brief o en un archivo que agy pueda leer; si faltan, pide que escriba "por-confirmar".

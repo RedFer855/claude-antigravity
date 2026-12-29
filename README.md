@@ -47,6 +47,7 @@ It only delegates when it actually saves turns, and it never trusts blindly: eve
 - **Safe one-command undo.** `deshacer --id <id>` reverts only the files `agy` wrote with its file tools. Anything you or Claude edited in parallel is reported separately (`cambios.otros`) and left alone, and a file edited after the run is never overwritten unless you pass `--forzar`.
 - **Secret fence.** Contents of `.env*` (except `.env.example`-style templates) and `settings.local.json` are saved before the run and restored afterwards if the agent touched, deleted or created them. You are told which paths were reverted, and a copy of whatever the fence replaces is kept first, so an edit of yours made during the run is never lost.
 - **Permission control.** A conservative base allow/deny list (read-only commands and `git status/diff/log` allowed; `rm -r`, `Remove-Item`, `git push`, `git reset --hard`, `git clean`… denied) plus per-project rules managed with `/agy:permisos`. Command rules are exact-match; anything not matching is denied in headless mode instead of hanging. `--comando "npm test"` allows a command for one delegation only and always removes it afterwards, even if the run fails or is killed.
+- **Folders outside the project.** `--carpeta <dir>` (repeatable) lets `agy` use a folder outside `--cwd`; without it, and without Antigravity's Turbo mode, those reads are denied. A denied read reports the exact path (`lecturas_denegadas`), and anything written outside the project is listed in `escritos_fuera`.
 - **Verification built in.** `--verificar "npm test"` runs your command after `agy` finishes and returns the tail of the output. A failed check becomes `verificacion_fallida`, ready for a one-shot correction turn.
 - **Questions mode.** `--preguntas` makes `agy` read the brief and reply with up to 5 blocking questions (or `READY`) **without modifying anything**, so big tasks and documents are not redone because of a misunderstanding.
 - **`/goal` mode** for long autonomous tasks, plus `--conversation <id>` to continue a session by sending only the delta.
@@ -83,7 +84,7 @@ Your KPI log, per-project permissions and saved briefs are written to Claude Cod
 
 | Command | What it does |
 | :-- | :-- |
-| `/agy:delegar <task>` | Force a delegation. Claude writes the brief, `agy` executes, Claude reviews. Flags: `--model <slug>`, `--goal`, `--preguntas`, `--continuar <id>` |
+| `/agy:delegar <task>` | Force a delegation. Claude writes the brief, `agy` executes, Claude reviews. Flags: `--model <slug>`, `--effort <level>`, `--goal`, `--preguntas`, `--continuar <id>` |
 | `/agy:cuota` | Remaining quota per model group (5 h and weekly windows) and when it resets |
 | `/agy:permisos` | See, add or remove what `agy` may write and run in the current project. Always asks you before adding a rule |
 
@@ -93,7 +94,7 @@ You can also call the runtime directly:
 
 ```bash
 node agy-bridge/scripts/agy-run.mjs --cwd /path/to/project \
-  --model gemini-4-hydrogen-high \
+  --model gemini-helium-medium \
   --verificar "npm test" --tipo feature <<'BRIEF'
 Add input validation to src/api/users.ts. Done when `npm test` passes.
 Only modify files under src/api/.
@@ -111,7 +112,9 @@ node agy-bridge/scripts/agy-run.mjs deshacer --id d1234 --cwd .  # revert one de
 
 ### Which model?
 
-Default is `gemini-4-hydrogen-high`; `medium` for mechanical single-file work, `xhigh` before switching models, `gemini-4-neon-high` for security-sensitive reviews, `gemini-4-carbon-high` for long, deep reasoning, Orchestrator (`gemini-pro-orchestrator` with Carbon, `gemini-pro-orchestrator-neon` with Neon) for large tasks that split into independent pieces, and Claude models *inside* `agy` (billed to your Google quota, separate from your Claude one) for hard, well-specified tasks. The full table lives in [`skills/delegacion/SKILL.md`](agy-bridge/skills/delegacion/SKILL.md).
+Default for simple tasks is `gemini-helium-medium`. Use `gemini-4-hydrogen-high` for regular, well-specified multi-file work, Orchestrator (`gemini-pro-orchestrator-neon`, or `gemini-pro-orchestrator` with Carbon) for large tasks that split into pieces, `gemini-4-neon-high` for audits and security, `gemini-4-carbon-high` for long, deep reasoning, and Claude models *inside* `agy` (billed to your Google quota, separate from your Claude one) for hard, well-specified tasks. If you already chose a model, the skill uses it without asking. The full table lives in [`skills/delegacion/SKILL.md`](agy-bridge/skills/delegacion/SKILL.md).
+
+Pick the level with `--effort low|medium|high|xhigh`. The runtime checks it with `agy` first. The Antigravity app lets you set a level for Orchestrator, but the `agy` command line does not yet (checked on 1.6.5, 2026-12-29): the delegation still runs, and the `esfuerzo` field tells you the level was not applied.
 
 ## Project layout
 

@@ -1,0 +1,28 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+# Revisión automática de los PR. Las reglas del repo están en AGENTS.md; aquí solo va lo que CodeRabbit necesita.
+language: es
+reviews:
+  profile: chill
+  request_changes_workflow: false
+  high_level_summary: true
+  poem: false
+  auto_review:
+    enabled: true
+    drafts: false
+  path_filters:
+    # Salidas grabadas de agy: no se corrigen a mano.
+    - "!agy-bridge/tests/fixtures/**"
+  path_instructions:
+    - path: "**"
+      instructions: >-
+        Repo público: señala cualquier ruta de usuario, nombre de cliente o de proyecto privado, brief o
+        respuesta real de una delegación, y cualquier secreto.
+    - path: "agy-bridge/scripts/**"
+      instructions: >-
+        Solo Node >= 20 y git, sin dependencias npm. Debe funcionar en Windows, Linux y macOS. Todo
+        comportamiento nuevo lleva prueba en agy-bridge/tests/. No se rompe el formato de tareas.jsonl,
+        permisos-proyectos.json ni reglas-aplicadas.json sin migración.
+    - path: "agy-bridge/skills/**"
+      instructions: >-
+        Comprueba que los comandos, opciones y campos que nombra la skill existan en agy-bridge/scripts/ y
+        que los modelos coincidan entre la skill y los dos README.

@@ -1,8 +1,8 @@
 // Cuota de agy vía `agy -p /usage --output-format json` (no gasta tokens).
 import { execFileSync } from "node:child_process";
 
-// Grupo de cuota que consume cada modelo. Hydrogen, Neon, Carbon y Orchestrator no tienen grupo propio
-// en `/usage` (2026-11-27): caen en "gemini". Argon sale del mercado y ya no aparece como bolsa aparte.
+// Grupo de cuota que consume cada modelo. Los modelos Gemini y Orchestrator no tienen grupo propio
+// en `/usage`: caen en "gemini".
 export function quotaGroup(model = "") {
   if (model.startsWith("claude-") || model.startsWith("gpt-")) return "claude_gpt";
   return "gemini";

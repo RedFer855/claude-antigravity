@@ -46,6 +46,14 @@ test("comando rechazado con paso en ERROR: igual identifica el comando", () => {
   assert.equal(v.comando_denegado, "npm --help");
 });
 
+test("lectura rechazada: dice qué ruta no se pudo leer", () => {
+  const v = classify(parse(fx("deny-read.ndjson")));
+  assert.equal(v.estado, "permiso_denegado");
+  assert.deepEqual(v.acciones_denegadas, ["read_file"]);
+  assert.deepEqual(v.lecturas_denegadas, ["/work/otro/PLAN.md"]);
+  assert.equal(v.comando_denegado, null);
+});
+
 test("denied_actions solo en stderr también cuenta", () => {
   const s = parse(fx("ok.ndjson"));
   const v = classify(s, { stderr: 'a tool required the "write_file" permission that headless mode cannot prompt for' });
@@ -104,14 +112,14 @@ test("buildPrompt agrega /goal una sola vez", () => {
 });
 
 test("buildAgyArgs: timeout con margen y flags opcionales", () => {
-  const a = buildAgyArgs({ model: "gemini-3.8-flash-high", conversation: "abc", timeoutS: 300 });
-  assert.deepEqual(a, ["--output-format", "stream-json", "--print-timeout", "280s", "--model", "gemini-3.8-flash-high", "--conversation", "abc"]);
+  const a = buildAgyArgs({ model: "gemini-helium-high", conversation: "abc", timeoutS: 300 });
+  assert.deepEqual(a, ["--output-format", "stream-json", "--print-timeout", "280s", "--model", "gemini-helium-high", "--conversation", "abc"]);
   assert.ok(buildAgyArgs({ timeoutS: 10 }).includes("30s"));
 });
 
 test("buildRecord marca si el usuario cambió la recomendación", () => {
   const v = classify(parse(fx("ok.ndjson")));
-  const r = buildRecord(v, { cwd: "D:/p", model: "gemini-3.8-flash-high", recomendado: "gemini-3.8-flash-medium", goal: true, wallSeconds: 9 });
+  const r = buildRecord(v, { cwd: "D:/p", model: "gemini-helium-high", recomendado: "gemini-helium-medium", goal: true, wallSeconds: 9 });
   assert.equal(r.cambiado_por_usuario, true);
   assert.equal(r.modo, "goal");
   assert.equal(r.estado, "ok");

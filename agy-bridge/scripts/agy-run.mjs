@@ -7,11 +7,15 @@
 //   node agy-run.mjs [run] --model <slug> [--cwd <dir>] [--goal | --preguntas]
 //                    [--conversation <id>] [--verificar "<cmd>"] [--timeout <seg>]
 //                    [--tipo <tipo>] [--recomendado <slug>] [--min-cuota 0.1]
-//                    [--comando "<cmd>"]... [--prompt-file <ruta>] [--log <ruta>] [--no-log] [prompt...]
+//                    [--effort <nivel>] [--carpeta <dir>]... [--comando "<cmd>"]... [--prompt-file <ruta>] [--log <ruta>] [--no-log] [prompt...]
 //   node agy-run.mjs cuota                       cuota de agy por grupo de modelos
 //   node agy-run.mjs deshacer --id <delegacion_id> [--cwd <dir>] [--todo] [--forzar]
 // --comando: comando que agy puede correr solo durante esta delegación (coincidencia exacta); se agrega
 //   antes de lanzar agy y se quita siempre al terminar, aunque falle o se corte.
+// --effort: low | medium | high | xhigh. Se comprueba con agy antes de delegar; si el modelo no deja elegir
+//   nivel (Orchestrator), se delega sin él y el JSON lo dice en `esfuerzo`.
+// --carpeta: carpeta fuera de --cwd que agy puede usar (--add-dir). Sin ella, y sin el modo Turbo de
+//   Antigravity, agy rechaza leer fuera de --cwd.
 // deshacer: por defecto revierte solo lo que agy escribió con sus herramientas de archivo y no toca los
 //   archivos editados después de la corrida. --todo incluye también otros cambios de la carpeta durante
 //   la corrida; --forzar revierte aunque el archivo haya cambiado después.
@@ -26,7 +30,8 @@ import { classify, createStreamState, feedLine } from "./lib/stream.mjs";
 import { appendRecord, buildRecord, DEFAULT_LOG } from "./lib/kpis.mjs";
 import { DATA_DIR } from "./lib/paths.mjs";
 import { diffSummary, isRepo, raizRepo, snapshot, undo } from "./lib/git.mjs";
-import { atribuir } from "./lib/atribucion.mjs";
+import { atribuir, relativaA } from "./lib/atribucion.mjs";
+import { consultarEsfuerzo, resolverEsfuerzo } from "./lib/esfuerzo.mjs";
 import { argsPrefijo, quotaGroup, readUsage, remainingFor } from "./lib/cuota.mjs";
 import { avisar } from "./lib/aviso.mjs";
 import { capturar, hacerCumplir } from "./lib/guarda.mjs";
@@ -54,10 +59,12 @@ export function resolveAgyBinary(env = process.env) {
   return local && existsSync(local) ? local : "agy";
 }
 
-export function buildAgyArgs({ model, conversation, timeoutS }) {
+export function buildAgyArgs({ model, effort, conversation, carpetas = [], timeoutS }) {
   const args = ["--output-format", "stream-json", "--print-timeout", `${Math.max(timeoutS - GRACE_S, 30)}s`];
   if (model) args.push("--model", model);
+  if (effort) args.push("--effort", effort);
   if (conversation) args.push("--conversation", conversation);
+  for (const c of carpetas) args.push("--add-dir", c);
   return args;
 }
 
@@ -160,10 +167,22 @@ async function cmdRun(values, positionals) {
   const timeoutS = Number(values.timeout ?? DEFAULT_TIMEOUT_S);
   const binary = resolveAgyBinary();
   const model = values.model ?? null;
+  const carpetas = (values.carpeta ?? []).map((c) => resolve(cwd, c));
+  const faltan = carpetas.filter((c) => !existsSync(c));
+  if (faltan.length) {
+    console.error(`No existe la carpeta de --carpeta: ${faltan.join(", ")}`);
+    process.exit(2);
+  }
   const preguntas = values.preguntas;
+  // El nivel se comprueba antes de gastar cuota (`/effort` no consume tokens).
+  const esfuerzo = values.effort ? resolverEsfuerzo(model, values.effort, consultarEsfuerzo(binary, model)) : null;
+  if (esfuerzo?.error) {
+    console.error(esfuerzo.error);
+    process.exit(2);
+  }
   const delegacionId = `d${Date.now()}`;
   const inicio = new Date().toISOString();
-  const meta = { cwd, model, goal: values.goal, preguntas, conversation: values.conversation, tipo: values.tipo, recomendado: values.recomendado, delegacionId, inicio };
+  const meta = { cwd, model, goal: values.goal, preguntas, conversation: values.conversation, tipo: values.tipo, recomendado: values.recomendado, esfuerzo: esfuerzo?.aplicado, delegacionId, inicio };
   const log = (verdict, extra) => { if (!values["no-log"]) appendRecord(buildRecord(verdict, { ...meta, ...extra, fin: new Date().toISOString() }), values.log ?? DEFAULT_LOG); };
 
   // 1. Cuota: si el grupo del modelo está por debajo del mínimo, no se gasta nada.
@@ -188,7 +207,8 @@ async function cmdRun(values, positionals) {
   const raiz = repo ? raizRepo(cwd) : cwd;
   const antes = repo ? snapshot(cwd, `${delegacionId}-antes`) : null;
   // Rutas con secretos (.env*, settings.local.json): se guardan ahora y se comprueban al terminar.
-  const prohibidas = capturar(cwd);
+  // También en las carpetas extra, que agy puede tocar igual que --cwd.
+  const prohibidas = [cwd, ...carpetas].map((dir) => ({ dir, antes: capturar(dir) }));
 
   // 2b. Comandos permitidos solo para esta delegación. Se quitan siempre al terminar (finally), si se
   // corta el proceso (señal) o, si ni eso alcanza, en la limpieza de huérfanos de la próxima corrida.
@@ -201,7 +221,7 @@ async function cmdRun(values, positionals) {
 
   let estadoFinal;
   try {
-    estadoFinal = await correrDelegacion({ values, raw, cwd, raiz, repo, antes, prohibidas, binary, model, preguntas, timeoutS, delegacionId, cuota, temporales, log });
+    estadoFinal = await correrDelegacion({ values, raw, cwd, raiz, repo, antes, prohibidas, binary, model, esfuerzo, carpetas, preguntas, timeoutS, delegacionId, cuota, temporales, log });
   } finally {
     soltar();
     process.removeListener("SIGINT", alCortar);
@@ -211,16 +231,20 @@ async function cmdRun(values, positionals) {
 }
 
 // Pasos 3 a 5: ejecutar agy, medir lo que cambió, verificar, guardar y responder.
-async function correrDelegacion({ values, raw, cwd, raiz, repo, antes, prohibidas, binary, model, preguntas, timeoutS, delegacionId, cuota, temporales, log }) {
+async function correrDelegacion({ values, raw, cwd, raiz, repo, antes, prohibidas, binary, model, esfuerzo, carpetas, preguntas, timeoutS, delegacionId, cuota, temporales, log }) {
   const dir = join(DATA_DIR, "delegaciones");
 
   // 3. Ejecutar agy.
   const prompt = buildPrompt(raw, { goal: values.goal, preguntas });
-  const { verdict, wallSeconds } = await runAgy({ binary, args: buildAgyArgs({ model, conversation: values.conversation, timeoutS }), prompt, cwd, timeoutS });
+  const { verdict, wallSeconds } = await runAgy({ binary, args: buildAgyArgs({ model: esfuerzo?.modelo ?? model, effort: esfuerzo?.aplicado, conversation: values.conversation, carpetas, timeoutS }), prompt, cwd, timeoutS });
 
   // 4. Cambios reales y verificación. Antes del snapshot, para que no cuente lo que se repone.
   // Lo que la guarda pisa o borra se copia antes a guarda/<id>/: si fue una edición tuya, no se pierde.
-  const revertidos = hacerCumplir(cwd, prohibidas, { respaldo: join(DATA_DIR, "guarda", delegacionId) });
+  const revertidos = prohibidas.flatMap(({ dir: d, antes: previo }, i) =>
+    hacerCumplir(d, previo, { respaldo: join(DATA_DIR, "guarda", delegacionId, ...(i ? [`carpeta-${i}`] : [])) })
+      .map((r) => (i ? { ...r, archivo: join(d, r.archivo) } : r)));
+  // Lo que agy escribió fuera del proyecto no sale en el diff ni lo revierte `deshacer`: hay que avisarlo.
+  const fuera = verdict.archivos_escritos.filter((p) => !relativaA(raiz, p));
   const despues = repo ? snapshot(cwd, `${delegacionId}-despues`) : null;
   // De lo que cambió en la carpeta, solo se atribuye a agy lo que escribió con sus herramientas de archivo.
   const cambios = repo ? atribuir(diffSummary(raiz, antes, despues), verdict.archivos_escritos, raiz) : null;
@@ -263,6 +287,7 @@ async function correrDelegacion({ values, raw, cwd, raiz, repo, antes, prohibida
     delegacion_id: delegacionId,
     conversation_id: verdict.conversation_id,
     modelo: verdict.modelo,
+    esfuerzo: esfuerzo ? { pedido: esfuerzo.pedido, aplicado: esfuerzo.aplicado, nota: esfuerzo.nota } : undefined,
     respuesta: r.texto,
     respuesta_truncada: r.truncada,
     respuesta_completa: respuestaCompleta,
@@ -270,6 +295,8 @@ async function correrDelegacion({ values, raw, cwd, raiz, repo, antes, prohibida
     tokens_agy: verdict.tokens?.total_tokens ?? null,
     acciones_denegadas: verdict.acciones_denegadas,
     comando_denegado: verdict.comando_denegado,
+    lecturas_denegadas: verdict.lecturas_denegadas.length ? verdict.lecturas_denegadas : undefined,
+    escritos_fuera: fuera.length ? fuera : undefined,
     comandos_temporales: temporales.length ? temporales : undefined,
     rutas_prohibidas_revertidas: revertidos.length ? revertidos : undefined,
     cambios: resumenCambios(cambios),
@@ -315,6 +342,8 @@ async function main() {
     allowPositionals: true,
     options: {
       model: { type: "string" },
+      effort: { type: "string" },
+      carpeta: { type: "string", multiple: true, default: [] },
       cwd: { type: "string" },
       goal: { type: "boolean", default: false },
       preguntas: { type: "boolean", default: false },

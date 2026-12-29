@@ -6,6 +6,8 @@
 
 // Herramientas de agy que modifican archivos; el parámetro con la ruta varía según la herramienta.
 const WRITE_TOOLS = new Set(["write_to_file", "write_file", "replace_file_content", "multi_replace_file_content", "edit_file"]);
+// Herramientas de solo lectura. Si agy las rechaza, el paso termina en ERROR con la ruta en los parámetros.
+const READ_TOOLS = new Set(["read_file", "view_file", "list_dir", "grep_search", "find_by_name"]);
 const PATH_KEYS = ["TargetFile", "Path", "path", "AbsolutePath", "FilePath"];
 
 export function createStreamState() {
@@ -17,6 +19,7 @@ export function createStreamState() {
     tools: [],          // {name, detail} por cada herramienta terminada
     commands: [],       // líneas de comando que el agente intentó ejecutar
     filesWritten: new Set(),
+    readsDenied: new Set(), // rutas que agy no pudo leer por permisos
     stepsDone: 0,
     // Suma del usage de cada paso de esta llamada. El usage de `result` acumula
     // toda la conversación cuando se continúa con --conversation.
@@ -47,6 +50,10 @@ export function feedLine(state, rawLine) {
     if (cmd && state.commandSteps?.get(s.step_index) !== cmd) {
       (state.commandSteps ??= new Map()).set(s.step_index, cmd);
       state.commands.push(cmd);
+    }
+    if (s.state === "ERROR" && READ_TOOLS.has(s.tool_name) && /permission/i.test(s.tool_info?.error?.message ?? "")) {
+      const p = PATH_KEYS.map((k) => s.tool_info?.parameters?.[k]).find(Boolean);
+      if (p) state.readsDenied.add(p);
     }
     if (s.state !== "DONE") return;
     state.stepsDone++;
@@ -112,6 +119,7 @@ export function classify(state, { stderr = "", exitCode = 0, killed = false } = 
     acciones_denegadas: deniedActions,
     // Si se denegó un comando, el último que intentó es casi siempre el culpable.
     comando_denegado: deniedActions.includes("command") ? state.commands.at(-1) ?? null : null,
+    lecturas_denegadas: [...state.readsDenied],
     archivos_escritos: [...state.filesWritten],
     herramientas: state.tools.map((t) => t.name),
     pasos: state.stepsDone,
